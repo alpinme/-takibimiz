@@ -1,9 +1,7 @@
-name: Android APK Derleme
+name: Capacitor Android APK
 
 on:
   push:
-    branches: [ "main" ]
-  pull_request:
     branches: [ "main" ]
   workflow_dispatch:
 
@@ -14,22 +12,37 @@ jobs:
       - name: Depoyu indir
         uses: actions/checkout@v4
 
-      - name: Java (JDK 17) kur
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Java 17 kur
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: gradle
 
-      - name: Gradle izinlerini ayarla
-        run: chmod +x gradlew
+      - name: Web dosyalarini www klasorune topla
+        run: |
+          mkdir -p www
+          cp index.html www/
+
+      - name: Capacitor kur ve Android projesini olustur
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "Takibimiz" "com.alpinme.takibimiz" --web-dir www
+          npx cap add android
 
       - name: Debug APK derle
-        run: ./gradlew assembleDebug
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
-      - name: APK dosyasini artifact olarak yukle
+      - name: APK dosyasini yukle
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 14
+          name: takibimiz-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
