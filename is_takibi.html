@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>İş ve Puantaj Takip</title>
+    <!-- Supabase Kütüphanesi -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --text: #0f172a;
+            --muted: #64748b;
+            --border: #e2e8f0;
+            --success: #16a34a;
+            --warning: #ea580c;
+            --danger: #dc2626;
+        }
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
+        
+        /* Üst Bar */
+        header {
+            background: var(--primary);
+            color: white;
+            padding: 16px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header h1 { margin: 0; font-size: 18px; }
+        #statusBadge {
+            font-size: 12px;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-weight: 600;
+            background: var(--warning);
+            color: white;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        #statusBadge.online { background: var(--success); }
+
+        /* Sekmeler */
+        .tabs {
+            display: flex;
+            background: white;
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 56px;
+            z-index: 99;
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 14px 8px;
+            border: none;
+            background: none;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--muted);
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+        }
+        .tab-btn.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+
+        /* İçerik Alanı */
+        .container { max-width: 900px; margin: 16px auto; padding: 0 12px; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        .card {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+        }
+        .card h2 { margin: 0 0 12px 0; font-size: 16px; }
+
+        /* Formlar */
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        input, textarea, select {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        button.btn {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 8px;
+            background: var(--primary);
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        button.btn:hover { background: var(--primary-dark); }
+        button.btn-success { background: var(--success); }
+        button.btn-danger { background: var(--danger); padding: 6px 10px; font-size: 12px; }
+        button.btn-sm { padding: 6px 10px; font-size: 12px; }
+
+        /* Tablo */
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+        th { background: #f8fafc; font-weight: 600; color: var(--muted); }
+
+        /* Yapılacaklar Listesi */
+        .task-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid var(--border);
+            gap: 10px;
+        }
+        .task-item label { display: flex; align-items: center; gap: 10px; flex: 1; cursor: pointer; }
+        .task-item input[type="checkbox"] { width: 18px; height: 18px; }
+        .task-done { text-decoration: line-through; color: var(--muted); }
+
+        /* Fotoğraf Galerisi */
+        .photo-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+            gap: 12px;
+        }
+        .photo-card {
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+            background: #fff;
+        }
+        .photo-card img { width: 100%; height: 140px; object-fit: cover; display: block; }
+        .photo-card .info { padding: 8px; font-size: 12px; }
+        .photo-card .date { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>İş ve Puantaj Takip</h1>
+    <div id="statusBadge">● Yerel Mod (Çevrimdışı)</div>
+</header>
+
+<div class="tabs">
+    <button class="tab-btn active" onclick="openTab('puantaj', this)">Sigortalı & Puantaj</button>
+    <button class="tab-btn" onclick="openTab('isler', this)">Yapılacak İşler</button>
+    <button class="tab-btn" onclick="openTab('fotolar', this)">İnşaat Fotoğrafları</button>
+</div>
+
+<div class="container">
+    <!-- 1. SEKME: SİGORTALI VE PUANTAJ -->
+    <div id="puantaj" class="tab-content active">
+        <div class="card">
+            <h2>Yeni Çalışan Ekle</h2>
+            <div class="form-grid">
+                <input type="text" id="wName" placeholder="Ad Soyad">
+                <input type="text" id="wTc" placeholder="T.C. Kimlik No" maxlength="11">
+                <input type="text" id="wRole" placeholder="Görevi (Örn: Usta, Kalfa)">
+                <input type="number" id="wDays" placeholder="Çalışılan Gün" min="0" value="0">
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn" onclick="addWorker()">Çalışan Kaydet</button>
+                <button class="btn btn-success" onclick="exportCSV()">Excel (CSV) İndir</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Çalışan Listesi ve Puantaj</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Ad Soyad</th>
+                            <th>T.C. No</th>
+                            <th>Görevi</th>
+                            <th>Gün</th>
+                            <th>İşlem</th>
+                        </tr>
+                    </thead>
+                    <tbody id="workerTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. SEKME: YAPILACAK İŞLER -->
+    <div id="isler" class="tab-content">
+        <div class="card">
+            <h2>Yeni İş Ekle</h2>
+            <div style="display:flex; gap:10px;">
+                <input type="text" id="taskInput" placeholder="Yapılacak işi yazın...">
+                <button class="btn" onclick="addTask()">Ekle</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>İş Kontrol Listesi</h2>
+            <div id="taskList"></div>
+        </div>
+    </div>
+
+    <!-- 3. SEKME: İNŞAAT FOTOĞRAFLARI -->
+    <div id="fotolar" class="tab-content">
+        <div class="card">
+            <h2>Fotoğraf Ekle</h2>
+            <div class="form-grid">
+                <input type="file" id="photoFile" accept="image/*">
+                <input type="text" id="photoNote" placeholder="Fotoğraf notu / konum (Örn: 2. Kat kolonlar)">
+            </div>
+            <button class="btn" onclick="addPhoto()">Fotoğrafı Kaydet</button>
+        </div>
+
+        <div class="card">
+            <h2>Şantiye Galerisi</h2>
+            <div id="photoGallery" class="photo-grid"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // =========================================================================
+    // SUPABASE BAĞLANTI AYARLARI (Kendi bilgilerini buraya yapıştır)
+    // =========================================================================
+    const SUPABASE_URL = 'https://odjiqzmchonibaziezrg.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_BYTjJ7VLGkaiarR9fq03Yw_aApNVUNL';
+    const SUPABASE_KEY = 'sb_publishable_BYTjJ7VLGkaiarR9fq03Yw_aApNVUNL';
+    let supabaseClient = null;
+    let isOnline = false;
+
+    const statusBadge = document.getElementById('statusBadge');
+
+    async function initSupabase() {
+        if (SUPABASE_URL.startsWith('http') && SUPABASE_KEY.length > 20 && window.supabase) {
+            try {
+                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                // Bağlantıyı test et
+                const { error } = await supabaseClient.from('workers').select('id').limit(1);
+                if (!error) {
+                    isOnline = true;
+                    statusBadge.textContent = '● Çevrimiçi (Supabase)';
+                    statusBadge.classList.add('online');
+                } else {
+                    throw error;
+                }
+            } catch (e) {
+                console.warn('Supabase bağlantı hatası, yerel moda geçildi:', e);
+                setOffline();
+            }
+        } else {
+            setOffline();
+        }
+        loadAllData();
+    }
+
+    function setOffline() {
+        isOnline = false;
+        statusBadge.textContent = '● Yerel Mod (Çevrimdışı)';
+        statusBadge.classList.remove('online');
+    }
+
+    // Sekme Değiştirme
+    function openTab(tabId, btn) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        btn.classList.add('active');
+    }
+
+    // Verileri Saklama (Yerel + Online)
+    let workers = [];
+    let tasks = [];
+    let photos = [];
+
+    async function loadAllData() {
+        if (isOnline) {
+            const wRes = await supabaseClient.from('workers').select('*').order('id', { ascending: false });
+            if (!wRes.error) workers = wRes.data || [];
+
+            const tRes = await supabaseClient.from('tasks').select('*').order('id', { ascending: false });
+            if (!tRes.error) tasks = tRes.data || [];
+
+            const pRes = await supabaseClient.from('photos').select('*').order('id', { ascending: false });
+            if (!pRes.error) photos = pRes.data || [];
+        } else {
+            workers = JSON.parse(localStorage.getItem('is_workers') || '[]');
+            tasks = JSON.parse(localStorage.getItem('is_tasks') || '[]');
+            photos = JSON.parse(localStorage.getItem('is_photos') || '[]');
+        }
+        renderWorkers();
+        renderTasks();
+        renderPhotos();
+    }
+
+    function saveLocal() {
+        localStorage.setItem('is_workers', JSON.stringify(workers));
+        localStorage.setItem('is_tasks', JSON.stringify(tasks));
+        localStorage.setItem('is_photos', JSON.stringify(photos));
+    }
+
+    // --- 1. SİGORTALI VE PUANTAJ İŞLEMLERİ ---
+    async function addWorker() {
+        const name = document.getElementById('wName').value.trim();
+        const tc = document.getElementById('wTc').value.trim();
+        const role = document.getElementById('wRole').value.trim();
+        const days = parseInt(document.getElementById('wDays').value) || 0;
+        if (!name) return alert('Lütfen ad soyad girin.');
+
+        const newItem = { name, tc, role, days };
+
+        if (isOnline) {
+            const { data, error } = await supabaseClient.from('workers').insert([newItem]).select();
+            if (error) return alert('Kayıt hatası: ' + error.message);
+            workers.unshift(data[0]);
+        } else {
+            newItem.id = Date.now();
+            workers.unshift(newItem);
+            saveLocal();
+        }
+
+        document.getElementById('wName').value = '';
+        document.getElementById('wTc').value = '';
+        document.getElementById('wRole').value = '';
+        document.getElementById('wDays').value = '0';
+        renderWorkers();
+    }
+
+    async function changeDay(id, delta) {
+        const w = workers.find(x => x.id === id);
+        if (!w) return;
+        const newDays = Math.max(0, (w.days || 0) + delta);
+        w.days = newDays;
+
+        if (isOnline) {
+            await supabaseClient.from('workers').update({ days: newDays }).eq('id', id);
+        } else {
+            saveLocal();
+        }
+        renderWorkers();
+    }
+
+    async function deleteWorker(id) {
+        if (!confirm('Bu çalışanı silmek istiyor musun?')) return;
+        if (isOnline) {
+            await supabaseClient.from('workers').delete().eq('id', id);
+        }
+        workers = workers.filter(x => x.id !== id);
+        if (!isOnline) saveLocal();
+        renderWorkers();
+    }
+
+    function renderWorkers() {
+        const tbody = document.getElementById('workerTableBody');
+        tbody.innerHTML = workers.map(w => `
+            <tr>
+                <td><strong>${w.name}</strong></td>
+                <td>${w.tc || '-'}</td>
+                <td>${w.role || '-'}</td>
+                <td>
+                    <button class="btn btn-sm" onclick="changeDay(${w.id}, -1)">-</button>
+                    <strong style="margin:0 6px;">${w.days}</strong>
+                    <button class="btn btn-sm" onclick="changeDay(${w.id}, 1)">+</button>
+                </td>
+                <td><button class="btn btn-danger" onclick="deleteWorker(${w.id})">Sil</button></td>
+            </tr>
+        `).join('');
+    }
+
+    function exportCSV() {
+        let csv = 'Ad Soyad;TC Kimlik;Gorevi;Calisilan Gun\n';
+        workers.forEach(w => {
+            csv += `${w.name};${w.tc || ''};${w.role || ''};${w.days}\n`;
+        });
+        const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'puantaj_listesi.csv';
+        link.click();
+    }
+
+    // --- 2. YAPILACAK İŞLER ---
+    async function addTask() {
+        const title = document.getElementById('taskInput').value.trim();
+        if (!title) return;
+        const newItem = { title, done: false };
+
+        if (isOnline) {
+            const { data, error } = await supabaseClient.from('tasks').insert([newItem]).select();
+            if (error) return alert('Hata: ' + error.message);
+            tasks.unshift(data[0]);
+        } else {
+            newItem.id = Date.now();
+            tasks.unshift(newItem);
+            saveLocal();
+        }
+        document.getElementById('taskInput').value = '';
+        renderTasks();
+    }
+
+    async function toggleTask(id) {
+        const t = tasks.find(x => x.id === id);
+        if (!t) return;
+        t.done = !t.done;
+        if (isOnline) {
+            await supabaseClient.from('tasks').update({ done: t.done }).eq('id', id);
+        } else {
+            saveLocal();
+        }
+        renderTasks();
+    }
+
+    async function deleteTask(id) {
+        if (isOnline) {
+            await supabaseClient.from('tasks').delete().eq('id', id);
+        }
+        tasks = tasks.filter(x => x.id !== id);
+        if (!isOnline) saveLocal();
+        renderTasks();
+    }
+
+    function renderTasks() {
+        const list = document.getElementById('taskList');
+        list.innerHTML = tasks.map(t => `
+            <div class="task-item">
+                <label>
+                    <input type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTask(${t.id})">
+                    <span class="${t.done ? 'task-done' : ''}">${t.title}</span>
+                </label>
+                <button class="btn btn-danger" onclick="deleteTask(${t.id})">Sil</button>
+            </div>
+        `).join('');
+    }
+
+    // --- 3. İNŞAAT FOTOĞRAFLARI ---
+    function addPhoto() {
+        const fileInput = document.getElementById('photoFile');
+        const note = document.getElementById('photoNote').value.trim();
+        if (!fileInput.files || !fißleInput.files[0]) return alert('Lütfen bir fotoğraf seçin.');
+
+        const reader = new FileReader();
+        reader.onload = async function(e) {
+            const newItem = {
+                image_data: e.target.result,
+                note: note || 'Not yok',
+                created_at_text: new Date().toLocaleString('tr-TR')
+            };
+
+            if (isOnline) {
+                const { data, error } = await supabaseClient.from('photos').insert([newItem]).select();
+                if (error) return alert('Fotoğraf yükleme hatası: ' + error.message);
+                photos.unshift(data[0]);
+            } else {
+                newItem.id = Date.now();
+                photos.unshift(newItem);
+                saveLocal();
+            }
+
+            fileInput.value = '';
+            document.getElementById('photoNote').value = '';
+            renderPhotos();
+        };
+        reader.readAsDataURL(fileInput.files[0]);
+    }
+
+    async function deletePhoto(id) {
+        if (!confirm('Bu fotoğrafı silmek istiyor musun?')) return;
+        if (isOnline) {
+            await supabaseClient.from('photos').delete().eq('id', id);
+        }
+        photos = photos.filter(x => x.id !== id);
+        if (!isOnline) saveLocal();
+        renderPhotos();
+    }
+
+    function renderPhotos() {
+        const gallery = document.getElementById('photoGallery');
+        gallery.innerHTML = photos.map(p => `
+            <div class="photo-card">
+                <img src="${p.image_data}" alt="İnşaat fotoğrafı">
+                <div class="info">
+                    <div class="date">${p.created_at_text || ''}</div>
+                    <div style="margin-bottom:6px;">${p.note || ''}</div>
+                    <button class="btn btn-danger" style="width:100%;" onclick="deletePhoto(${p.id})">Sil</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    // Başlat
+    initSupabase();
+</script>
+</body>
+</html>
